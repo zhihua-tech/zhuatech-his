@@ -10,6 +10,10 @@ This repository is intended for learning, technical evaluation, and non-commerci
 
 **Search topics:** enterprise hospital information system, self-hosted hospital information system, Java Spring Boot enterprise software, digital transformation.
 
+## Bed occupancy conflict check
+
+Open `/handover.html` and load the example to inspect the field contract. The self-contained browser utility accepts a UTF-8 JSON array (1 MiB, 500 rows), filters exceptions and exports CSV. No API, persistence or operational side effects. Use authorized, de-identified input. Test with `node --test test/handover.test.mjs`.
+
 ## Product Scope
 
 - **Primary users:** Healthcare institutions, laboratories, clinical teams, and authorized operators.

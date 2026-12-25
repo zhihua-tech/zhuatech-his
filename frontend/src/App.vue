@@ -19,7 +19,7 @@ const nav = ['运营总览', '业务协同', '资源中心', '风险预警', '�
       <main class="main">
         <header class="topbar">
           <div><span class="crumb">运营中心 /</span> {{ active }}</div>
-          <div class="top-actions"><button class="mode-button" @click="mode='mobile'">查看移动工作台</button><span class="bell">●</span><span class="avatar">管</span></div>
+          <div class="top-actions"><a href="/handover.html" target="_blank" rel="noopener noreferrer">床位占用时段冲突核查</a><button class="mode-button" @click="mode='mobile'">查看移动工作台</button><span class="bell">●</span><span class="avatar">管</span></div>
         </header>
         <div class="content">
           <section class="page-title"><div><h1>{{ domain.greeting }}</h1><p>{{ domain.scene }} · 数据更新于 09:36</p></div><button class="primary">＋ 新建协同事项</button></section>
