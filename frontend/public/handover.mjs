@@ -77,16 +77,23 @@ export function reconcile(records) {
     if (seen.has(key)) fail("第 " + (i + 1) + " 行编号重复");
     seen.add(key);
   }
+  const parsed = new Map(records.map((row, i) => {
+    try {
+      return [row, { ...interval(row), resource: normalize(row[fields[1]]) }];
+    } catch (error) {
+      fail("第 " + (i + 1) + " 行：" + error.message);
+    }
+  }));
   const rows = records
     .map((r, i) => {
       const [id, a, b, c, d, e] = fields.map((k) => r[k]);
       try {
-        const { start, end, pad } = interval(r);
+        const { start, end, pad, resource } = parsed.get(r);
         const partners = [],
           travel = [];
         for (const x of records) {
-          if (x === r || normalize(x[fields[1]]) !== normalize(a)) continue;
-          const o = interval(x);
+          const o = parsed.get(x);
+          if (x === r || o.resource !== resource) continue;
           if (start < o.end && o.start < end) partners.push(x[fields[0]]);
           else if (start < o.end + o.pad && o.start < end + pad)
             travel.push(x[fields[0]]);
@@ -175,6 +182,42 @@ export function selectRows(rows, scope, query, group) {
   );
 }
 
+/** 上海如静知华信息科技有限公司 · https://www.zhuatech.cn/ 商业授权或定制开发请微信添加微信号zhuatech或zhuatech2进行咨询。 */
+export function evidence(records, ids) {
+  reconcile(records);
+  const selected = new Set(ids.map(normalize));
+  const titles = ["床位编码", "占用行甲", "占用行乙", "重叠开始", "重叠结束", "重叠分钟"];
+  const items = [];
+  const append = (values, ...owners) => {
+    if (!owners.some(id => selected.has(normalize(id)))) return;
+    if (items.length === 10000) throw new RangeError("匹配超过 10,000 对，请先按编号或异常类型缩小范围。");
+    items.push(values);
+  };
+  if (!selected.size) return { titles, items };
+  const groups = new Map();
+  for (const record of records) {
+    const key = normalize(record[fields[1]]);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push({ ...interval(record), record });
+  }
+  for (const group of groups.values()) {
+    group.sort((x, y) => x.start - y.start || x.end - y.end);
+    for (const [i, x] of group.entries()) {
+      for (let j = i + 1; j < group.length; j++) {
+        const y = group[j];
+        if (y.start >= x.end + x.pad) break;
+        const [id, resource, , end] = fields.map(k => x.record[k]);
+        const other = y.record[fields[0]];
+        const start = y.record[fields[2]];
+        const overlap = Math.max(0, Math.min(x.end, y.end) - y.start) / 60000;
+        const stop = x.end <= y.end ? end : y.record[fields[3]];
+        append([resource, id, other, start, stop, overlap], id, other);
+      }
+    }
+  }
+  return { titles, items };
+}
+
 if (typeof document !== "undefined") {
   const $ = (name) => document.getElementById(name);
   const batch = $("batch"),
@@ -189,7 +232,7 @@ if (typeof document !== "undefined") {
     version++;
     state = selection = checked = null;
     $('pin').disabled = true;
-    $('export').disabled = true;
+    $('export').disabled = $('details-csv').disabled = true;
     $('change').replaceChildren();
     $('lookup').value = '';
     $('summary').textContent = '';
@@ -212,6 +255,8 @@ if (typeof document !== "undefined") {
       }),
     );
     $("export").disabled = !selection.length;
+    $("details-csv").disabled = !selection.some(row => row[1] !== "本期缺失");
+    $("details-csv").title = "仅含匹配筛选的本期记录；缺失行请看交接明细";
     $("summary").textContent =
       state.summary + " · 当前显示 " + selection.length + " 条";
     output.hidden = false;
@@ -299,18 +344,39 @@ if (typeof document !== "undefined") {
       feedback.textContent = e.message;
     }
   };
+  $("details-csv").onclick = () => {
+    if (!selection?.length || !checked) return;
+    const batchIds = selection.filter(r => r[1] !== "本期缺失").map(r => r[0]);
+    let report;
+    try {
+      report = evidence(checked, batchIds);
+    } catch (error) {
+      feedback.textContent = error.message;
+      return;
+    }
+    const { titles, items } = report;
+    if (!items.length) {
+      feedback.textContent = "当前筛选内无可导出的核查明细。";
+      return;
+    }
+    saveSheet(csv([titles, ...items]), "his-evidence.csv");
+    feedback.textContent = "已生成本期核查明细 " + items.length + " 行。";
+  };
   $("export").onclick = () => {
     if (!selection?.length) return;
     const titles = Array.from(document.querySelectorAll('thead th:not([hidden])'), item => item.textContent);
     const body = csv([titles, ...selection]);
+    saveSheet(body, baseline ? "handover-review.csv" : "handover.csv");
+  };
+  function saveSheet(body, name) {
     const a = document.createElement("a");
     a.href = URL.createObjectURL(
       new Blob([body], { type: "text/csv;charset=utf-8" }),
     );
-    a.download = baseline ? "handover-review.csv" : "handover.csv";
+    a.download = name;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 3000);
-  };
+  }
   window.addEventListener("pagehide", () => {
     $("clear").click();
   });

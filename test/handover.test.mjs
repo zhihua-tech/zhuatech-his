@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import {
   compareBatches,
   selectRows,
+  evidence,
   reconcile,
   example,
   fields,
@@ -87,4 +88,32 @@ test("基线和新批次分别验证，不接收重复编号或空批次", () =>
     assert.throws(()=>compareBatches(invalid,example));
     assert.throws(()=>compareBatches(example,invalid));
   }
+});
+
+test("核查清单按选中编号导出，行列一致且输入只读", () => {
+  const prior = structuredClone(example);
+  const sampleId = example[1][fields[0]];
+  const details = evidence(example, [sampleId.toLowerCase()]);
+  assert.equal(details.items.length,1);
+  assert.equal(details.items[0].length, details.titles.length);
+  assert.ok(details.items[0].includes(sampleId));
+  assert.deepEqual(example,prior);
+  assert.deepEqual(evidence(example,[]).items,[]);
+  assert.deepEqual(evidence(example,["NO-MATCH-991"]).items,[]);
+  assert.throws(()=>evidence([{}],[]));
+});
+
+test("同床三单相交只记三个冲突对，嵌套取较小的结束时间",()=>{
+  const x={...example[0],[fields[0]]:"ST-09",[fields[2]]:"2026-01-01T10:10",[fields[3]]:"2026-01-01T10:20"};
+  const records=[example[0],x,example[1]];
+  const report=evidence(records,records.map(r=>r[fields[0]]));
+  assert.deepEqual(report.items.map(r=>r.at(-1)).sort((a,b)=>a-b),[10,10,60]);
+  assert.equal(evidence(records,["ST-09"]).items.length,2);
+});
+
+test("密集冲突禁止静默截断，缩小范围可追溯全部关联", () => {
+  const many = Array.from({length: 145}, (_,i) => ({...example[0],[fields[0]]:"ROW-"+i}));
+  const ids=many.map(row=>row[fields[0]]);
+  assert.throws(()=>evidence(many,ids),/10,000/);
+  assert.equal(evidence(many,[ids[0]]).items.length,144);
 });
